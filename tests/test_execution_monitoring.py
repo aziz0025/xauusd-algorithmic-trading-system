@@ -121,3 +121,25 @@ def test_demo_runner_replay_and_restart_no_duplicates(cfg, tmp_path):
                          state_path=tmp_path / "runner_state.json")
     summary2 = runner2.run_replay(df.iloc[:400].copy(), max_iterations=400)
     assert summary2["orders"] == 0
+
+
+def test_historical_rates_spread_points_converted_and_chunked(cfg):
+    # MT5 candle spread is in points (21); system schema is price units.
+    calls = []
+
+    def copy_rates(symbol, timeframe, pos, count):
+        calls.append((pos, count))
+        rows = []
+        for i in range(count):
+            t = 1736157600 - (pos + i) * 60
+            rows.append((t, 2650.0, 2651.0, 2649.0, 2650.5, 100, 21, 0))
+        return rows
+
+    fake = _fake_mt5()
+    fake.copy_rates_from_pos = copy_rates
+    conn = MT5Connector(cfg, mt5_module=fake)
+    df = conn.historical_rates("XAUUSD", "M1", count=45000)
+    assert len(df) == 45000
+    assert calls == [(0, 40000), (40000, 5000)]
+    assert df["spread"].iloc[0] == pytest.approx(0.21)
+    assert df["time"].is_monotonic_increasing

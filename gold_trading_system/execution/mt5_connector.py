@@ -372,14 +372,30 @@ class MT5Connector:
         import pandas as pd
 
         mt5 = self._module()
-        rates = mt5.copy_rates_from_pos(
-            symbol, self._timeframe_value(timeframe), 0, int(count))
+        # MT5 rejects very large single requests ("Terminal: Invalid
+        # params" observed at count=100000), so page backwards in chunks.
+        total = max(int(count), 0)
+        chunks = []
+        pos = 0
+        while pos < total:
+            take = min(40000, total - pos)
+            rates = mt5.copy_rates_from_pos(
+                symbol, self._timeframe_value(timeframe), pos, take)
+            if rates is None:
+                raise MT5Error(
+                    f"MT5 copy_rates_from_pos({symbol!r}) failed: "
+                    f"{self._last_error_text()}")
+            if len(rates) == 0:
+                break
+            chunks.append(rates)
+            pos += len(rates)
+            if len(rates) < take:
+                break
         columns = ["time", "open", "high", "low", "close",
                    "tick_volume", "spread", "real_volume"]
-        if rates is None:
-            raise MT5Error(
-                f"MT5 copy_rates_from_pos({symbol!r}) failed: {self._last_error_text()}")
-        df = pd.DataFrame(rates)
+        if not chunks:
+            return pd.DataFrame(columns=columns)
+        df = pd.concat([pd.DataFrame(c) for c in chunks], ignore_index=True)
         if df.empty:
             return pd.DataFrame(columns=columns)
         # Structured arrays / namedtuples may yield integer columns.
@@ -390,7 +406,18 @@ class MT5Connector:
         for col in columns:
             if col not in df.columns:
                 df[col] = 0
-        df = df[columns].sort_values("time").reset_index(drop=True)
+        # MT5 reports candle spread in POINTS (e.g. 21); the rest of the
+        # system uses price units (e.g. 0.21). Convert here, at the source,
+        # otherwise the backtest spread filter sees 2100 points and
+        # refuses every entry.
+        try:
+            point = float(self.symbol_specs(symbol).point)
+        except Exception:
+            point = 0.01
+        if point > 0:
+            df["spread"] = df["spread"].astype(float) * point
+        df = (df[columns].drop_duplicates(subset=["time"])
+              .sort_values("time").reset_index(drop=True))
         return df
 
     def historical_ticks(self, symbol: str, start: Any, end: Any):
