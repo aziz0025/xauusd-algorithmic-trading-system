@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xauusd-algorithmic-trading-system"
+version = "1.0.0"
+description = "Professional XAUUSD algorithmic trading research and demo-execution system. Live trading hard-disabled."
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26,<3.0", "pandas>=2.0,<3.0", "pyarrow>=14.0"]
+
+[project.optional-dependencies]
+mt5 = ["MetaTrader5>=5.0.45; sys_platform == 'win32'"]
+ml = ["scikit-learn>=1.4,<2.0", "optuna>=3.0"]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+include = ["gold_trading_system*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

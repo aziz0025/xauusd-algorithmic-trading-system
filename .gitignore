@@ -1,0 +1,15 @@
+.env
+config.json
+__pycache__/
+*.pyc
+.venv/
+data/*
+!data/.gitkeep
+reports/*
+!reports/.gitkeep
+logs/
+state/
+*.log
+.pytest_cache/
+*.parquet
+models/

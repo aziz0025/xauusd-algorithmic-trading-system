@@ -1,0 +1,7 @@
+# Optional. Install only what you need:  pip install -r requirements-optional.txt
+MetaTrader5>=5.0.45; sys_platform == "win32"
+scikit-learn>=1.4,<2.0
+optuna>=3.0
+# Heavy ML boosters (optional, not required):
+# xgboost>=2.0
+# lightgbm>=4.0
