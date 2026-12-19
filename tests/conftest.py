@@ -24,10 +24,19 @@ def specs():
                        volume_max=50.0, volume_step=0.01)
 
 
+def utc_times(start, periods, freq="1min"):
+    """UTC timestamps without pd.date_range (native crash on some Windows
+    pandas/Python combinations in _generate_range)."""
+    step = {"1s": 1, "1min": 60, "5min": 300, "15min": 900,
+            "1h": 3600, "1D": 86400}[freq]
+    base = pd.Timestamp(start, tz="UTC")
+    return pd.DatetimeIndex(base + pd.to_timedelta(np.arange(periods) * step, unit="s"))
+
+
 def make_candles(closes, start="2025-01-06", freq="1min", spread=0.30, wiggle=0.05):
     closes = np.asarray(closes, dtype=float)
     opens = np.concatenate([[closes[0]], closes[:-1]])
-    times = pd.date_range(start, periods=len(closes), freq=freq, tz="UTC")
+    times = utc_times(start, len(closes), freq)
     return pd.DataFrame({
         "time": times, "open": opens,
         "high": np.maximum(opens, closes) + wiggle,

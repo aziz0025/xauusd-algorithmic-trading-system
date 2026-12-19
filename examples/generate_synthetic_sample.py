@@ -11,7 +11,8 @@ import pandas as pd
 
 def generate(path: str | Path | None = None, bars: int = 6000, seed: int = 42) -> Path:
     rng = np.random.default_rng(seed)
-    times = pd.date_range("2025-01-06", periods=bars, freq="1min", tz="UTC")
+    base = pd.Timestamp("2025-01-06", tz="UTC")
+    times = pd.DatetimeIndex(base + pd.to_timedelta(np.arange(bars) * 60, unit="s"))
     # Regime-switching random walk: trend up, range, trend down, range...
     drift = np.zeros(bars)
     for start in range(0, bars, 1000):

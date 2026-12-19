@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from conftest import make_candles, trending_candles
+from conftest import make_candles, trending_candles, utc_times
 from gold_trading_system.core import BUY, Signal
 from gold_trading_system.backtesting.engine import BacktestEngine
 from gold_trading_system.backtesting.performance import compute_metrics, max_drawdown
@@ -20,7 +20,7 @@ def test_metrics_hand_checked():
         {"pnl": 10.0, "rr": 2.0, "session": "new_york", "regime": "trend_up", "mae": -2.0, "mfe": 11.0},
         {"pnl": -5.0, "rr": -1.0, "session": "asian", "regime": "range", "mae": -5.0, "mfe": 0.5},
     ]
-    equity = pd.DataFrame({"time": pd.date_range("2025-01-06", periods=5, freq="1D", tz="UTC"),
+    equity = pd.DataFrame({"time": utc_times("2025-01-06", 5, "1D"),
                            "equity": [1000, 1010, 1005, 1015, 1010]})
     m = compute_metrics(trades, equity, initial_balance=1000)
     assert m["total_trades"] == 4 and m["winning_trades"] == 2 and m["losing_trades"] == 2
@@ -98,7 +98,7 @@ def test_backtest_breakout_smoke_and_reports(cfg, tmp_path):
 def test_backtest_tick_level(cfg):
     n = 200
     prices = 2650 + np.linspace(0, 3, n)
-    ticks = pd.DataFrame({"time": pd.date_range("2025-01-06", periods=n, freq="1s", tz="UTC"),
+    ticks = pd.DataFrame({"time": utc_times("2025-01-06", n, "1s"),
                           "bid": prices, "ask": prices + 0.3, "last": prices, "volume": 1.0})
     engine = BacktestEngine(cfg, initial_balance=1000)
     result = engine.run_ticks(ticks, signal_fn=_one_shot_signal(2650.3, 2649.3, 2652.3))

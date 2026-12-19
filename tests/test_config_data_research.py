@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from conftest import make_candles, trending_candles
+from conftest import make_candles, trending_candles, utc_times
 from gold_trading_system.config.settings import AppConfig, load_config, points_to_price, price_to_points
 from gold_trading_system.data.historical_data import resample_candles, ticks_to_candles, merge_candles
 from gold_trading_system.data.ingestion import load_candles, load_ticks
@@ -58,7 +58,7 @@ def test_rsi_rising_is_100():
 
 def test_atr_constant_range():
     n = 40
-    df = pd.DataFrame({"time": pd.date_range("2025-01-06", periods=n, freq="1min", tz="UTC"),
+    df = pd.DataFrame({"time": utc_times("2025-01-06", n, "1min"),
                        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
                        "tick_volume": 1})
     assert atr(df, 14).iloc[-1] == pytest.approx(2.0)
@@ -102,7 +102,7 @@ def test_validate_candles_detects_problems():
 
 
 def test_validate_ticks_bid_ask():
-    ticks = pd.DataFrame({"time": pd.date_range("2025-01-06", periods=3, freq="1s", tz="UTC"),
+    ticks = pd.DataFrame({"time": utc_times("2025-01-06", 3, "1s"),
                           "bid": [100.0, 100.1, 101.0], "ask": [100.3, 100.4, 100.5],
                           "last": 0.0, "volume": 1.0})
     report = validate_ticks(ticks)
@@ -115,7 +115,7 @@ def test_resample_and_ticks_to_candles():
     assert len(m5) == 12
     assert m5.iloc[0]["open"] == df.iloc[0]["open"]
     assert m5.iloc[0]["close"] == df.iloc[4]["close"]
-    ticks = pd.DataFrame({"time": pd.date_range("2025-01-06", periods=120, freq="1s", tz="UTC"),
+    ticks = pd.DataFrame({"time": utc_times("2025-01-06", 120, "1s"),
                           "bid": 100.0, "ask": 100.3, "last": 100.1, "volume": 1.0})
     candles = ticks_to_candles(ticks, "M1")
     assert len(candles) == 2
