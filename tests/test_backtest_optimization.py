@@ -149,3 +149,23 @@ def test_ml_classifier_graceful():
     assert "available" in result
     if result["available"]:
         assert 0.0 <= result["test_metrics"]["accuracy"] <= 1.0
+
+
+def test_backtest_enforces_max_daily_trades(cfg):
+    cfg.max_daily_trades = 1
+    cfg.cooldown_minutes = 0
+    cfg.slippage_points = 0
+
+    def always(window):
+        if len(window) < 5:
+            return None
+        entry = float(window.iloc[-1]["close"])
+        return Signal(direction=BUY, entry=entry, stop_loss=entry - 1,
+                      take_profit=entry + 0.5,
+                      timestamp=window.iloc[-1]["time"],
+                      strategy="test", quality=0.9)
+
+    df = trending_candles(600, drift=0.05)
+    result = BacktestEngine(cfg, initial_balance=1000).run_candles(
+        df, strategy="breakout", signal_fn=always)
+    assert 1 <= len(result.trades) <= 1  # one UTC day, cap is 1/day

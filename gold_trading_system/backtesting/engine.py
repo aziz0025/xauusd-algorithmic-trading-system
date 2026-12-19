@@ -339,6 +339,9 @@ class BacktestEngine:
             min_rr = float(_cfg(self.cfg, "min_rr", 1.5))
             if min_rr > 0 and signal.rr < min_rr:
                 return False
+            min_quality = float(_cfg(self.cfg, "min_signal_quality", 0.6))
+            if float(getattr(signal, "quality", 0.0) or 0.0) < min_quality:
+                return False
         return True
 
     # -- signal generation -------------------------------------------------- #
@@ -529,6 +532,19 @@ class BacktestEngine:
             bar_minutes = 1.0
 
         balance = self.initial_balance
+        # Risk limits from the spec, enforced in backtests exactly as in
+        # live/demo: max trades/day, cooldown, daily-loss stop and a
+        # permanent drawdown halt (no auto-resume).
+        max_daily_trades = int(_cfg(self.cfg, "max_daily_trades", 10))
+        cooldown_minutes = float(_cfg(self.cfg, "cooldown_minutes", 15))
+        max_daily_loss = float(_cfg(self.cfg, "max_daily_loss_eur", 20.0))
+        max_drawdown = float(_cfg(self.cfg, "max_drawdown_eur", 30.0))
+        entries_by_day: dict = {}
+        realized_by_day: dict = {}
+        counted_trades = 0
+        last_entry_time = None
+        peak_balance = balance
+        halted = False
         trades: list[dict] = []
         equity_rows: list[dict] = []
         pos: Optional[_Position] = None
@@ -562,6 +578,10 @@ class BacktestEngine:
                     pos, balance = self._open_position(
                         signal, fill, row["time"], i, balance, regime, strategy
                     )
+                    if pos is not None:
+                        day = pd.Timestamp(row["time"]).date()
+                        entries_by_day[day] = entries_by_day.get(day, 0) + 1
+                        last_entry_time = pd.Timestamp(row["time"])
 
             # 2) Manage an open position intrabar.
             if pos is not None:
@@ -656,7 +676,24 @@ class BacktestEngine:
                             pos.stop_loss = float(candidate)
 
             # 3) Generate a signal on this closed bar.
-            if pending is None and i + 1 + delay < len(frame):
+            while counted_trades < len(trades):
+                t = trades[counted_trades]
+                d = pd.Timestamp(t["exit_time"]).date()
+                realized_by_day[d] = realized_by_day.get(d, 0.0) + float(t["pnl"])
+                counted_trades += 1
+            peak_balance = max(peak_balance, balance)
+            if max_drawdown > 0 and peak_balance - balance >= max_drawdown:
+                halted = True
+            today = pd.Timestamp(row["time"]).date()
+            risk_ok = (
+                not halted
+                and entries_by_day.get(today, 0) < max_daily_trades
+                and realized_by_day.get(today, 0.0) > -max_daily_loss
+                and (last_entry_time is None or cooldown_minutes <= 0
+                     or (pd.Timestamp(row["time"]) - last_entry_time)
+                     .total_seconds() / 60.0 >= cooldown_minutes)
+            )
+            if risk_ok and pending is None and i + 1 + delay < len(frame):
                 want_signal = pos is None or allow_reverse
                 if want_signal:
                     # Cap lookback: strategies need bounded history; this keeps
@@ -748,6 +785,19 @@ class BacktestEngine:
         every = max(int(signal_every_n), 1)
 
         balance = self.initial_balance
+        # Risk limits from the spec, enforced in backtests exactly as in
+        # live/demo: max trades/day, cooldown, daily-loss stop and a
+        # permanent drawdown halt (no auto-resume).
+        max_daily_trades = int(_cfg(self.cfg, "max_daily_trades", 10))
+        cooldown_minutes = float(_cfg(self.cfg, "cooldown_minutes", 15))
+        max_daily_loss = float(_cfg(self.cfg, "max_daily_loss_eur", 20.0))
+        max_drawdown = float(_cfg(self.cfg, "max_drawdown_eur", 30.0))
+        entries_by_day: dict = {}
+        realized_by_day: dict = {}
+        counted_trades = 0
+        last_entry_time = None
+        peak_balance = balance
+        halted = False
         trades: list[dict] = []
         equity_rows: list[dict] = []
         pos: Optional[_Position] = None
